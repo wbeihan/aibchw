@@ -1,6 +1,18 @@
-import { briefItems, newsItems, type NewsCategory } from "@/data/news";
+"use client";
 
-const categories: (NewsCategory | "全部")[] = ["全部", "要闻", "科技", "生态", "文化"];
+import { useEffect, useMemo, useState } from "react";
+import { briefItems, sections, type FeedItem } from "@/data/news";
+
+const PROXY_BASE = "http://127.0.0.1:8787";
+const SUMMARY_LENGTH = 160;
+const MAX_ITEMS = 12;
+
+interface FeedCache {
+  items: FeedItem[];
+  loadedAt: number;
+}
+
+const feedCache = new Map<string, FeedCache>();
 
 function CanaryMark() {
   return (
@@ -16,9 +28,153 @@ function CanaryMark() {
   );
 }
 
+function nodeText(node: Element | undefined | null): string {
+  return node?.textContent?.trim() ?? "";
+}
+
+function findEncoded(node: Element): string {
+  const namespaced = node.getElementsByTagNameNS(
+    "http://purl.org/rss/1.0/modules/content/",
+    "encoded",
+  )[0];
+  if (namespaced) return nodeText(namespaced);
+  return nodeText(node.getElementsByTagName("content:encoded")[0]);
+}
+
+function htmlToText(html: string): string {
+  if (!html) return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, style, figure").forEach((el) => el.remove());
+  return (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function parseFeed(xml: string, section: string): FeedItem[] {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const nodes = Array.from(doc.getElementsByTagName("item"));
+  return nodes.map((node, index) => {
+    const title = htmlToText(nodeText(node.getElementsByTagName("title")[0]));
+    const link = nodeText(node.getElementsByTagName("link")[0]);
+    const pubDate = nodeText(node.getElementsByTagName("pubDate")[0]);
+    const summary = htmlToText(nodeText(node.getElementsByTagName("description")[0]));
+    const full = htmlToText(findEncoded(node));
+    return {
+      id: `${section}-${index}-${link}`,
+      title,
+      link,
+      pubDate,
+      summary: summary || full.slice(0, SUMMARY_LENGTH),
+      full: full || summary,
+    };
+  });
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function NewsCard({
+  item,
+  expanded,
+  onToggle,
+}: {
+  item: FeedItem;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const hasMore = item.full.length > item.summary.length;
+  return (
+    <article className="news-card">
+      <div className="card-top">
+        <span className="tag">全文</span>
+        <span className="card-time">{formatDate(item.pubDate)}</span>
+      </div>
+      <h3>
+        <a href={item.link} target="_blank" rel="noreferrer">
+          {item.title}
+        </a>
+      </h3>
+      <p>{expanded && hasMore ? item.full : item.summary}</p>
+      {hasMore && (
+        <button type="button" className="expand-button" onClick={onToggle}>
+          {expanded ? "收起全文" : "展开全文"}
+        </button>
+      )}
+      <div className="card-source">BBC · 经本地代理读取</div>
+    </article>
+  );
+}
+
 export default function Home() {
-  const featured = newsItems.find((item) => item.featured) ?? newsItems[0];
-  const rest = newsItems.filter((item) => item.id !== featured.id);
+  const [activeKey, setActiveKey] = useState(sections[0].key);
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = feedCache.get(activeKey);
+    if (cached) {
+      setItems(cached.items);
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setItems([]);
+
+    fetch(`${PROXY_BASE}/feed/${activeKey}.xml`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+      })
+      .then((xml) => {
+        const parsed = parseFeed(xml, activeKey);
+        if (cancelled) return;
+        feedCache.set(activeKey, { items: parsed, loadedAt: Date.now() });
+        setItems(parsed);
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        const message = reason instanceof Error ? reason.message : String(reason);
+        setError(`读取失败（${message}）。请先运行对应平台的启动脚本，再刷新页面。`);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeKey]);
+
+  const activeLabel = useMemo(
+    () => sections.find((section) => section.key === activeKey)?.label ?? "",
+    [activeKey],
+  );
+
+  const toggle = (id: string) => {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const featured = items[0];
+  const rest = items.slice(1, MAX_ITEMS);
 
   return (
     <div className="page">
@@ -33,53 +189,73 @@ export default function Home() {
         </div>
         <div className="topbar-meta">
           <span className="status-dot" aria-hidden="true" />
-          <span>静态快照 · 12 月 1 日</span>
+          <span>本地代理 · 全文 RSS</span>
         </div>
       </header>
 
-      <nav className="categories" aria-label="新闻分类">
-        {categories.map((category, index) => (
-          <span key={category} className={index === 0 ? "chip chip-active" : "chip"}>
-            {category}
-          </span>
+      <nav className="tabs" aria-label="新闻板块">
+        {sections.map((section) => (
+          <button
+            key={section.key}
+            type="button"
+            className={section.key === activeKey ? "tab tab-active" : "tab"}
+            aria-current={section.key === activeKey ? "page" : undefined}
+            onClick={() => {
+              setExpanded(new Set());
+              setActiveKey(section.key);
+            }}
+          >
+            {section.label}
+          </button>
         ))}
       </nav>
 
       <main className="layout">
         <section className="main-column" aria-label="新闻列表">
-          <article className="featured-card">
-            <div className="featured-body">
-              <span className="tag tag-featured">今日焦点</span>
-              <h2>{featured.title}</h2>
-              <p>{featured.summary}</p>
-              <div className="meta">
-                <span>{featured.category}</span>
-                <span>{featured.source}</span>
-                <span>{featured.time}</span>
+          {loading && <div className="notice">正在读取「{activeLabel}」...</div>}
+          {error && <div className="notice notice-error">{error}</div>}
+
+          {featured && !loading && (
+            <article className="featured-card">
+              <div className="featured-body">
+                <span className="tag tag-featured">今日焦点</span>
+                <h2>
+                  <a href={featured.link} target="_blank" rel="noreferrer">
+                    {featured.title}
+                  </a>
+                </h2>
+                <p>{featured.summary}</p>
+                <div className="meta">
+                  <span>{activeLabel}</span>
+                  <span>{formatDate(featured.pubDate)}</span>
+                  {featured.full.length > featured.summary.length && (
+                    <button type="button" className="inline-link" onClick={() => toggle(featured.id)}>
+                      {expanded.has(featured.id) ? "收起全文" : "展开全文"}
+                    </button>
+                  )}
+                </div>
+                {expanded.has(featured.id) && <div className="full-text">{featured.full}</div>}
               </div>
-            </div>
-            <div className="featured-art" aria-hidden="true">
-              <CanaryMark />
-              <span>01</span>
-            </div>
-          </article>
+              <div className="featured-art" aria-hidden="true">
+                <CanaryMark />
+                <span>01</span>
+              </div>
+            </article>
+          )}
 
           <div className="section-heading">
             <h2>最新动态</h2>
-            <span>共 {rest.length} 条</span>
+            <span>{loading ? "读取中" : `共 ${items.length} 条`}</span>
           </div>
 
           <div className="card-grid">
             {rest.map((item) => (
-              <article key={item.id} className="news-card">
-                <div className="card-top">
-                  <span className="tag">{item.category}</span>
-                  <span className="card-time">{item.time}</span>
-                </div>
-                <h3>{item.title}</h3>
-                <p>{item.summary}</p>
-                <div className="card-source">{item.source}</div>
-              </article>
+              <NewsCard
+                key={item.id}
+                item={item}
+                expanded={expanded.has(item.id)}
+                onToggle={() => toggle(item.id)}
+              />
             ))}
           </div>
         </section>
@@ -104,10 +280,10 @@ export default function Home() {
             <div className="side-heading">
               <h2>看板说明</h2>
             </div>
-            <p>本页为静态导出框架，内容由本地示例数据驱动，可在后续任务中接入真实数据源。</p>
+            <p>打开本页前请先运行同目录下的启动脚本，本地代理会把全文 RSS 转成浏览器可读取的响应，并缓存 5 分钟。</p>
             <div className="note-footer">
               <span>金丝雀新闻看板</span>
-              <span>框架版</span>
+              <span>全文版</span>
             </div>
           </div>
         </aside>
