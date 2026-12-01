@@ -356,7 +356,7 @@ export default function Home() {
             <div className="side-heading">
               <h2>看板说明</h2>
             </div>
-            <p>打开本页前请先运行同目录下的启动脚本，本地代理会把全文 RSS 与快讯文本转成浏览器可读取的响应，并缓存 5 分钟。</p>
+            <p>打开本页前请先运行同目录下的启动脚本，本地代理会把全文 RSS 与快讯文本转成浏览器可读取的响应，并缓存 24 小时。</p>
             <div className="note-footer">
               <span>金丝雀新闻看板</span>
               <span>全文版</span>
