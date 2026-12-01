@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { sections, type BriefItem, type FeedItem } from "@/data/news";
 
-const PROXY_BASE = "http://127.0.0.1:8787";
+const PROXY_BASE = "http://127.0.0.1:5400";
 const SUMMARY_LENGTH = 160;
 const MAX_ITEMS = 12;
 const BRIEF_PREVIEW = 8;
@@ -366,8 +366,35 @@ export default function Home() {
       </main>
 
       <footer className="footer">
-        <span>© 2026 金丝雀新闻看板</span>
-        <span>由 Next.js 静态导出生成</span>
+        <div className="footer-brand">
+          <svg className="canary-mark" viewBox="0 0 72 64" role="img" aria-label="金丝雀">
+            <ellipse cx="40" cy="38" rx="21" ry="18" fill="#f4c730" />
+            <path d="M30 26 C40 20 54 24 58 38 C48 44 36 42 30 26 Z" fill="#e0a900" opacity="0.85" />
+            <circle cx="22" cy="25" r="12" fill="#ffd85c" />
+            <circle cx="19" cy="23" r="2.2" fill="#2b2a26" />
+            <path d="M11 25 L2 29 L11 32 Z" fill="#ef8f3c" />
+            <path d="M58 32 L70 26 L66 38 L70 46 L56 42 Z" fill="#e0a900" />
+            <path d="M34 54 L32 61 M43 54 L45 61" stroke="#c98a00" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          <div>
+            <strong>金丝雀新闻看板</strong>
+            <p>把值得知道的事，收拢在一处。</p>
+          </div>
+        </div>
+        <div className="footer-column">
+          <h3>数据源</h3>
+          <p>BBC 全文 RSS · quanwenrss 镜像</p>
+          <p>VeraCrypt canary 内嵌 BBC 摘要 · amcrypto.jp</p>
+        </div>
+        <div className="footer-column">
+          <h3>版权声明</h3>
+          <p>新闻内容版权归 BBC 及原作者所有。</p>
+          <p>页面设计与聚合展示 © 2026 金丝雀新闻看板。</p>
+        </div>
+        <div className="footer-bottom">
+          <span>由 Next.js 静态导出生成 · 全前端</span>
+          <span>本地代理缓存 24 小时</span>
+        </div>
       </footer>
     </div>
   );

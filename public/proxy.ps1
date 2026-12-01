@@ -3,8 +3,8 @@
 
 $ErrorActionPreference = 'Stop'
 
-$port = 8787
-$ttlSeconds = 300
+$port = 5400
+$ttlSeconds = 86400
 $feedUrls = @{
     'bbc-news'      = 'https://feed.quanwenrss.com/feed/bbc-news.xml'
     'bbc-business'  = 'https://feed.quanwenrss.com/feed/bbc-business.xml'

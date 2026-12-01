@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local CORS proxy: forwards feed paths to upstream sources.
 
-Called by start-proxy.sh on Unix-like systems. Caches for 5 minutes.
+Called by start-proxy.sh on Unix-like systems. Caches for 24 hours.
 """
 
 import http.server
@@ -10,8 +10,8 @@ import socketserver
 import time
 import urllib.request
 
-PORT = 8787
-TTL = 300
+PORT = 5400
+TTL = 86400
 FEEDS = {
     "bbc-news": "https://feed.quanwenrss.com/feed/bbc-news.xml",
     "bbc-business": "https://feed.quanwenrss.com/feed/bbc-business.xml",
