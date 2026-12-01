@@ -1,16 +1,16 @@
-﻿# Local CORS proxy: forwards /feed/<section>.xml to the full-text RSS mirror.
+﻿# Local CORS proxy: forwards feed paths to upstream sources.
 # Runs on Windows PowerShell 5.1 with no extra dependency.
 
 $ErrorActionPreference = 'Stop'
 
 $port = 8787
 $ttlSeconds = 300
-$baseUrl = 'https://feed.quanwenrss.com/feed/'
-$feedNames = @{
-    'bbc-news'      = 'bbc-news.xml'
-    'bbc-business'  = 'bbc-business.xml'
-    'bbc-technology'= 'bbc-technology.xml'
-    'bbc-world'     = 'bbc-world.xml'
+$feedUrls = @{
+    'bbc-news'      = 'https://feed.quanwenrss.com/feed/bbc-news.xml'
+    'bbc-business'  = 'https://feed.quanwenrss.com/feed/bbc-business.xml'
+    'bbc-technology'= 'https://feed.quanwenrss.com/feed/bbc-technology.xml'
+    'bbc-world'     = 'https://feed.quanwenrss.com/feed/bbc-world.xml'
+    'canary'        = 'https://amcrypto.jp/VeraCrypt/canary.txt'
 }
 $script:cache = @{}
 
@@ -22,8 +22,7 @@ function Get-FeedBytes([string]$name) {
         }
     }
 
-    $url = $baseUrl + $feedNames[$name]
-    $request = [System.Net.WebRequest]::Create($url)
+    $request = [System.Net.WebRequest]::Create($feedUrls[$name])
     $request.Method = 'GET'
     $request.Timeout = 30000
     $request.UserAgent = 'CanaryNewsBoard/1.0'
@@ -89,23 +88,41 @@ try {
                 continue
             }
 
-            $match = [regex]::Match($path, '^/feed/(bbc-[a-z]+)\.xml')
-            if (-not $match.Success -or -not $feedNames.ContainsKey($match.Groups[1].Value)) {
+            $match = [regex]::Match($path, '^/feed/([a-z-]+\.(?:xml|txt))$')
+            if (-not $match.Success) {
                 $body = [System.Text.Encoding]::ASCII.GetBytes('Not Found')
                 Send-Response $stream 404 'Not Found' $body 'text/plain' $false
                 continue
             }
 
-            $name = $match.Groups[1].Value
+            $file = $match.Groups[1].Value
+            if ($file -eq 'canary.txt') {
+                $name = 'canary'
+                $contentType = 'text/plain; charset=utf-8'
+            } elseif ($file -like 'bbc-*.xml') {
+                $name = $file -replace '\.xml$', ''
+                $contentType = 'application/rss+xml; charset=utf-8'
+            } else {
+                $name = ''
+            }
+
+            if (-not $feedUrls.ContainsKey($name)) {
+                $body = [System.Text.Encoding]::ASCII.GetBytes('Not Found')
+                Send-Response $stream 404 'Not Found' $body 'text/plain' $false
+                continue
+            }
+
             try {
                 $result = Get-FeedBytes $name
-                Send-Response $stream 200 'OK' $result.Bytes 'application/rss+xml; charset=utf-8' $result.Hit
+                Send-Response $stream 200 'OK' $result.Bytes $contentType $result.Hit
                 $state = if ($result.Hit) { 'cache hit' } else { 'fetched' }
                 Write-Host "$path  $state"
             } catch {
                 $body = [System.Text.Encoding]::ASCII.GetBytes("Upstream request failed: $($_.Exception.Message)")
                 Send-Response $stream 502 'Bad Gateway' $body 'text/plain' $false
             }
+        } catch {
+            Write-Host "Request error: $($_.Exception.Message)" -ForegroundColor DarkYellow
         } finally {
             $client.Close()
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local CORS proxy: forwards /feed/<section>.xml to the full-text RSS mirror.
+"""Local CORS proxy: forwards feed paths to upstream sources.
 
 Called by start-proxy.sh on Unix-like systems. Caches for 5 minutes.
 """
@@ -12,15 +12,27 @@ import urllib.request
 
 PORT = 8787
 TTL = 300
-BASE = "https://feed.quanwenrss.com/feed/"
 FEEDS = {
-    "bbc-news": "bbc-news.xml",
-    "bbc-business": "bbc-business.xml",
-    "bbc-technology": "bbc-technology.xml",
-    "bbc-world": "bbc-world.xml",
+    "bbc-news": "https://feed.quanwenrss.com/feed/bbc-news.xml",
+    "bbc-business": "https://feed.quanwenrss.com/feed/bbc-business.xml",
+    "bbc-technology": "https://feed.quanwenrss.com/feed/bbc-technology.xml",
+    "bbc-world": "https://feed.quanwenrss.com/feed/bbc-world.xml",
+    "canary": "https://amcrypto.jp/VeraCrypt/canary.txt",
 }
 CACHE = {}
-PATTERN = re.compile(r"^/feed/(bbc-[a-z]+)\.xml$")
+PATTERN = re.compile(r"^/feed/(bbc-[a-z]+\.xml|canary\.txt)$")
+
+
+def resolve(path):
+    match = PATTERN.match(path)
+    if match is None:
+        return None, None
+    if match.group(1) == "canary.txt":
+        return "canary", "text/plain; charset=utf-8"
+    name = match.group(1)[:-4]
+    if name not in FEEDS:
+        return None, None
+    return name, "application/rss+xml; charset=utf-8"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -36,8 +48,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        match = PATTERN.match(self.path)
-        if match is None or match.group(1) not in FEEDS:
+        name, content_type = resolve(self.path)
+        if name is None:
             body = b"Not Found"
             self.send_response(404)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -47,13 +59,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        name = match.group(1)
         hit = name in CACHE and time.time() - CACHE[name][0] < TTL
         if hit:
             body = CACHE[name][1]
         else:
             request = urllib.request.Request(
-                BASE + FEEDS[name],
+                FEEDS[name],
                 headers={"User-Agent": "CanaryNewsBoard/1.0"},
             )
             with urllib.request.urlopen(request, timeout=30) as response:
@@ -61,7 +72,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             CACHE[name] = (time.time(), body)
 
         self.send_response(200)
-        self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Cache", "HIT" if hit else "MISS")
         self._cors()

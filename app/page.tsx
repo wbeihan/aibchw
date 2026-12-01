@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { briefItems, sections, type FeedItem } from "@/data/news";
+import { sections, type BriefItem, type FeedItem } from "@/data/news";
 
 const PROXY_BASE = "http://127.0.0.1:8787";
 const SUMMARY_LENGTH = 160;
 const MAX_ITEMS = 12;
+const BRIEF_PREVIEW = 8;
 
 interface FeedCache {
   items: FeedItem[];
@@ -13,6 +14,7 @@ interface FeedCache {
 }
 
 const feedCache = new Map<string, FeedCache>();
+let briefCache: BriefItem[] | null = null;
 
 function CanaryMark() {
   return (
@@ -68,6 +70,30 @@ function parseFeed(xml: string, section: string): FeedItem[] {
   });
 }
 
+function parseCanary(text: string): BriefItem[] {
+  const signature = text.indexOf("-----BEGIN PGP SIGNATURE-----");
+  const beforeSignature = signature < 0 ? text : text.slice(0, signature);
+  const marker = "here are the current headlines:";
+  const start = beforeSignature.indexOf(marker);
+  const source = start < 0 ? beforeSignature : beforeSignature.slice(start + marker.length);
+
+  return source
+    .split(/\n\s*\n/)
+    .map((block, index) => {
+      const lines = block
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (lines.length < 2) return null;
+      return {
+        id: `brief-${index}`,
+        title: lines[0],
+        summary: lines.slice(1).join(" "),
+      };
+    })
+    .filter((item): item is BriefItem => item !== null);
+}
+
 function formatDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -119,6 +145,9 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [briefs, setBriefs] = useState<BriefItem[]>([]);
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [briefExpanded, setBriefExpanded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,6 +188,37 @@ export default function Home() {
     };
   }, [activeKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (briefCache) {
+      setBriefs(briefCache);
+      return;
+    }
+
+    setBriefLoading(true);
+    fetch(`${PROXY_BASE}/feed/canary.txt`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+      })
+      .then((text) => {
+        const parsed = parseCanary(text);
+        if (cancelled) return;
+        briefCache = parsed;
+        setBriefs(parsed);
+      })
+      .catch(() => {
+        if (!cancelled) setBriefs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setBriefLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const activeLabel = useMemo(
     () => sections.find((section) => section.key === activeKey)?.label ?? "",
     [activeKey],
@@ -175,6 +235,7 @@ export default function Home() {
 
   const featured = items[0];
   const rest = items.slice(1, MAX_ITEMS);
+  const visibleBriefs = briefExpanded ? briefs : briefs.slice(0, BRIEF_PREVIEW);
 
   return (
     <div className="page">
@@ -264,23 +325,38 @@ export default function Home() {
           <div className="side-card brief-card">
             <div className="side-heading">
               <h2>快讯</h2>
-              <span>实时摘录</span>
+              <span>BBC 摘要 · canary</span>
             </div>
+            {briefLoading && <p className="brief-loading">正在读取快讯...</p>}
+            {!briefLoading && briefs.length === 0 && (
+              <p className="brief-loading">快讯暂不可用，请检查本地代理。</p>
+            )}
             <ul className="brief-list">
-              {briefItems.map((item) => (
+              {visibleBriefs.map((item) => (
                 <li key={item.id}>
-                  <time>{item.time}</time>
-                  <p>{item.text}</p>
+                  <div className="brief-item">
+                    <strong>{item.title}</strong>
+                    <p>{item.summary}</p>
+                  </div>
                 </li>
               ))}
             </ul>
+            {briefs.length > BRIEF_PREVIEW && (
+              <button
+                type="button"
+                className="expand-button"
+                onClick={() => setBriefExpanded((value) => !value)}
+              >
+                {briefExpanded ? "收起" : `展开全部 ${briefs.length} 条`}
+              </button>
+            )}
           </div>
 
           <div className="side-card note-card">
             <div className="side-heading">
               <h2>看板说明</h2>
             </div>
-            <p>打开本页前请先运行同目录下的启动脚本，本地代理会把全文 RSS 转成浏览器可读取的响应，并缓存 5 分钟。</p>
+            <p>打开本页前请先运行同目录下的启动脚本，本地代理会把全文 RSS 与快讯文本转成浏览器可读取的响应，并缓存 5 分钟。</p>
             <div className="note-footer">
               <span>金丝雀新闻看板</span>
               <span>全文版</span>
