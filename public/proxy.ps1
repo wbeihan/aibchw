@@ -1,5 +1,5 @@
-﻿# 本地 CORS 代理：把 /feed/<板块>.xml 转发到全文 RSS 镜像站。
-# 适用于 Windows 自带的 PowerShell 5.1，无需额外安装任何程序。
+﻿# Local CORS proxy: forwards /feed/<section>.xml to the full-text RSS mirror.
+# Runs on Windows PowerShell 5.1 with no extra dependency.
 
 $ErrorActionPreference = 'Stop'
 
@@ -61,8 +61,8 @@ function Send-Response($stream, [int]$status, [string]$reason, [byte[]]$bytes, [
 
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $port)
 $listener.Start()
-Write-Host "本地代理已启动：http://127.0.0.1:$port/" -ForegroundColor Green
-Write-Host "保持此窗口开启，按 Ctrl+C 停止。" -ForegroundColor DarkGray
+Write-Host "Local proxy running at http://127.0.0.1:$port/" -ForegroundColor Green
+Write-Host "Keep this window open. Press Ctrl+C to stop." -ForegroundColor DarkGray
 
 try {
     while ($true) {
@@ -84,15 +84,15 @@ try {
             }
 
             if ($method -ne 'GET') {
-                $body = [System.Text.Encoding]::UTF8.GetBytes('Method Not Allowed')
-                Send-Response $stream 405 'Method Not Allowed' $body 'text/plain; charset=utf-8' $false
+                $body = [System.Text.Encoding]::ASCII.GetBytes('Method Not Allowed')
+                Send-Response $stream 405 'Method Not Allowed' $body 'text/plain' $false
                 continue
             }
 
             $match = [regex]::Match($path, '^/feed/(bbc-[a-z]+)\.xml')
             if (-not $match.Success -or -not $feedNames.ContainsKey($match.Groups[1].Value)) {
-                $body = [System.Text.Encoding]::UTF8.GetBytes('Not Found')
-                Send-Response $stream 404 'Not Found' $body 'text/plain; charset=utf-8' $false
+                $body = [System.Text.Encoding]::ASCII.GetBytes('Not Found')
+                Send-Response $stream 404 'Not Found' $body 'text/plain' $false
                 continue
             }
 
@@ -100,11 +100,11 @@ try {
             try {
                 $result = Get-FeedBytes $name
                 Send-Response $stream 200 'OK' $result.Bytes 'application/rss+xml; charset=utf-8' $result.Hit
-                $state = if ($result.Hit) { '缓存命中' } else { '已拉取' }
+                $state = if ($result.Hit) { 'cache hit' } else { 'fetched' }
                 Write-Host "$path  $state"
             } catch {
-                $body = [System.Text.Encoding]::UTF8.GetBytes("上游请求失败：$($_.Exception.Message)")
-                Send-Response $stream 502 'Bad Gateway' $body 'text/plain; charset=utf-8' $false
+                $body = [System.Text.Encoding]::ASCII.GetBytes("Upstream request failed: $($_.Exception.Message)")
+                Send-Response $stream 502 'Bad Gateway' $body 'text/plain' $false
             }
         } finally {
             $client.Close()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""本地 CORS 代理：把 /feed/<板块>.xml 转发到全文 RSS 镜像站。
+"""Local CORS proxy: forwards /feed/<section>.xml to the full-text RSS mirror.
 
-供类 Unix 系统的 start-proxy.sh 调用。缓存 5 分钟，对齐源站 max-age。
+Called by start-proxy.sh on Unix-like systems. Caches for 5 minutes.
 """
 
 import http.server
@@ -67,7 +67,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
         self.wfile.write(body)
-        print("%s  %s" % (self.path, "缓存命中" if hit else "已拉取"))
+        print("%s  %s" % (self.path, "cache hit" if hit else "fetched"))
 
     def log_message(self, fmt, *args):
         pass
@@ -80,8 +80,8 @@ class Server(socketserver.ThreadingTCPServer):
 
 if __name__ == "__main__":
     with Server(("127.0.0.1", PORT), Handler) as httpd:
-        print("本地代理已启动：http://127.0.0.1:%d/" % PORT)
-        print("按 Ctrl+C 停止。")
+        print("Local proxy running at http://127.0.0.1:%d/" % PORT)
+        print("Press Ctrl+C to stop.")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

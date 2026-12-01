@@ -1,6 +1,5 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-echo 正在启动本地代理，请勿关闭此窗口。
+echo Starting local proxy. Keep this window open.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0proxy.ps1"
 pause
