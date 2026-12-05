@@ -1,0 +1,12 @@
+# 原始小程序原型：仅作净室对照，不纳入版本库
+3D地球.html
+
+# 构建与自检脚本、数据缓存、截图等本地工作产物
+.build/
+.playwright-mcp/
+
+# 编辑器 / 系统临时文件
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
